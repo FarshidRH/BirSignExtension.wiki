@@ -31,8 +31,8 @@ dotnet add package MapIdeaHub.BirSign.NetCoreExtension
 ```json
 "BirSign": {
   "IsUse": true,
-  "ClientId": "urmia_ir_mvcnetcore",
-  "ClientSecret": "9d212494-b2e2-bbc6-852b-509f335f7a99",
+  "ClientId": "<your_client_id>",
+  "ClientSecret": "<your_client_secret>",
   "Authority": "https://sso.urmia.ir",
   "ApiUri": "https://ssoapi.urmia.ir",
   "RedirectUri": "/BirSignIn",
@@ -44,7 +44,9 @@ dotnet add package MapIdeaHub.BirSign.NetCoreExtension
 </div>
 
 **نکته:**
-گزینهٔ `IsUse` برای سوییچ بین حالت ورود محلی (Local Identity) و SSO بیرساین استفاده می‌شود.
+
+* گزینهٔ `IsUse` برای سوییچ بین حالت ورود محلی (Local Identity) و SSO بیرساین استفاده می‌شود.
+* `ClientId` و `ClientSecret` برای هر نرم‌افزار یکتا بوده و توسط ادمین سامانه بیرساین به شما تحویل داده خواهد شد.
 
 ---
 
