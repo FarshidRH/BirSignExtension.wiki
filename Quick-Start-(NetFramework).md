@@ -40,7 +40,7 @@ PM> Install-Package MapIdeaHub.BirSign.NetFrameworkExtension
 
 * گزینهٔ `IsUse` برای سوییچ بین حالت ورود محلی (Local Identity) و SSO بیرساین استفاده می‌شود.
 * `ClientId` و `ClientSecret` برای هر نرم‌افزار یکتا بوده و توسط ادمین سامانه بیرساین به شما تحویل داده خواهد شد.
-* در `RedirectUri` و `PostLogoutRedirectUri` مقدار `<your_base_address>` را باآدرس دامنه نرم‌افزار خود جایگزین کنید.
+* در `RedirectUri` و `PostLogoutRedirectUri` مقدار `<your_base_address>` را با آدرس دامنه نرم‌افزار خود جایگزین کنید.
 
 ## ۳. فعال‌سازی احراز هویت بیرساین در کلاس Startup
 
