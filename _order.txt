@@ -1,5 +1,5 @@
 Home.md
 Quick-Start-(NetCore).md
 Quick-Start-(NetFramework).md
-Advanced Configuration (NetCore).md
-Advanced Configuration (NetFramework).md
+Advanced-Configuration-(NetCore).md
+Advanced-Configuration-(NetFramework).md
