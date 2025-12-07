@@ -27,9 +27,7 @@ Func<ClaimsIdentity, Task> manageUser
 
 </div>
 
-چنانچه قصد دارید کاربر بعد از ورود در سیستم شما ذخیره شود:
-
-**به‌جای خط زیر:**
+چنانچه قصد دارید کاربر بعد از ورود در سیستم شما ذخیره شود، به‌جای خط زیر:
 
 <div dir="ltr">
 
@@ -39,7 +37,7 @@ app.UseBirSignAuthentication();
 
 </div>
 
-**باید از نمونه زیر استفاده کنید:**
+باید از نمونه زیر استفاده کنید:
 
 <div dir="ltr">
 
@@ -50,7 +48,7 @@ app.UseBirSignAuthentication(
 
 </div>
 
-**نمونهٔ کامل کلاس UserHelper**
+نمونهٔ کامل کلاس `UserHelper`:
 
 <div dir="ltr">
 
@@ -130,7 +128,7 @@ IdsService.SendRolesAsync
 
 </div>
 
-### نمونهٔ استفاده در یک کنترلر:
+نمونهٔ استفاده در یک کنترلر:
 
 <div dir="ltr">
 
@@ -214,4 +212,3 @@ public class BirSignManageController : Controller
 </div>
 
 </div>
-

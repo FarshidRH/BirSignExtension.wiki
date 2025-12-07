@@ -27,10 +27,7 @@ Func<IServiceProvider, ClaimsIdentity, Task>? manageUser
 
 </div>
 
-چنانچه قصد دارید کاربر بعد از ورود در سیستم شما ذخیره شود:
-
-
-**به‌جای خط زیر:**
+چنانچه قصد دارید کاربر بعد از ورود در سیستم شما ذخیره شود، به‌جای خط زیر:
 
 <div dir="ltr">
 
@@ -40,7 +37,7 @@ builder.Services.AddBirSignAuthentication(builder.Configuration);
 
 </div>
 
-**باید از نمونه زیر استفاده کنید:**
+باید از نمونه زیر استفاده کنید:
 
 <div dir="ltr">
 
@@ -52,7 +49,7 @@ builder.Services.AddBirSignAuthentication(
 
 </div>
 
-**نمونهٔ کامل کلاس UserHelper**
+نمونهٔ کامل کلاس `UserHelper`:
 
 <div dir="ltr">
 
@@ -135,7 +132,7 @@ IdsService.SendRolesAsync
 
 </div>
 
-### نمونهٔ استفاده در یک کنترلر:
+نمونهٔ استفاده در یک کنترلر:
 
 <div dir="ltr">
 
@@ -187,7 +184,7 @@ public class BirSignManageController(
 
 </div>
 
-برای استفاده از متد SendRolesAsync باید سرویس IdsService در DI ثبت شود:
+برای استفاده از متد `SendRolesAsync` باید سرویس `IdsService` در DI ثبت شود:
 
 <div dir="ltr">
 
@@ -197,10 +194,14 @@ if (BirSignSettings.IsUseBirSign(builder.Configuration))
     builder.Services.AddScoped(sp =>
     {
         var config = builder.Configuration.GetSection("BirSign");
-        var authorityUri = config["Authority"] ?? throw new InvalidOperationException("BirSign:Authority is not configured.");
-        var birSignApiUri = config["ApiUri"] ?? throw new InvalidOperationException("BirSign:ApiUri is not configured.");
-        var clientId = config["ClientId"] ?? throw new InvalidOperationException("BirSign:ClientId is not configured.");
-        var clientSecret = config["ClientSecret"] ?? throw new InvalidOperationException("BirSign:ClientSecret is not configured.");
+        var authorityUri = config["Authority"] 
+            ?? throw new InvalidOperationException("BirSign:Authority is not configured.");
+        var birSignApiUri = config["ApiUri"] 
+            ?? throw new InvalidOperationException("BirSign:ApiUri is not configured.");
+        var clientId = config["ClientId"] 
+            ?? throw new InvalidOperationException("BirSign:ClientId is not configured.");
+        var clientSecret = config["ClientSecret"] 
+            ?? throw new InvalidOperationException("BirSign:ClientSecret is not configured.");
 
         return new IdsService(authorityUri, birSignApiUri, clientId, clientSecret);
     });
@@ -210,4 +211,3 @@ if (BirSignSettings.IsUseBirSign(builder.Configuration))
 </div>
 
 </div>
-
