@@ -1,0 +1,5 @@
+header-includes:
+  - \usepackage{fontspec}
+  - \setmainfont{Vazirmatn}
+  - \newfontfamily\arabicfont[Script=Arabic]{Vazirmatn}
+  - \usepackage{bidi}
