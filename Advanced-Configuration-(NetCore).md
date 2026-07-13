@@ -177,13 +177,37 @@ public class BirSignManageController(
             }
         }
 
-        var result = await _idsService.SendRolesAsync(new RoleRequest { Roles = roles });
+        // تعریف ویژگی‌ها (Claims) و وابستگی نقش‌ها/ویژگی‌ها به یکدیگر
+        var claims = new List<ClaimInfo>
+        {
+            new()
+            {
+                ClaimType = "AllowedLocations",
+                Description = "سالن‌های مجاز دسترسی",
+                ValueType = ClaimValueType.PredefinedList,
+                PredefinedValues = new List<string> { "salon1", "salon2" },
+                DependentRoles = new List<string> { "User" } // نقش‌های وابسته
+            },
+            new()
+            {
+                ClaimType = "IsVIPChecker",
+                Description = "آیا کاربر ارشد بررسی بلیط است؟",
+                ValueType = ClaimValueType.Boolean,
+            }
+        };
+
+        var result = await _idsService.SendRolesAsync(new RoleRequest { Roles = roles, Claims = claims });
         return Json(result);
     }
 }
 ```
 
 </div>
+
+در کلاس `ClaimInfo` ویژگی‌های کلیدی زیر فراهم شده است:
+* **`DependentRoles`**: مشخص کردن لیست نقش‌هایی که در صورت داشتن این ویژگی، باید به کاربر انتساب داده شوند.
+* **`DependentClaims`**: مشخص کردن لیست ویژگی‌هایی که به این ویژگی وابسته هستند.
+* **`ValueType`**: تعیین نوع مقدار ویژگی با استفاده از پیش‌فرض‌های `ClaimValueType` (مانند `Boolean` ،`FreeText` ،`PredefinedList`).
 
 برای استفاده از متد `SendRolesAsync` باید سرویس `IdsService` در DI ثبت شود:
 
@@ -210,5 +234,115 @@ if (BirSignSettings.IsUseBirSign(builder.Configuration))
 ```
 
 </div>
+
+## سرویس‌های مدیریت چارت سازمانی (IdsService)
+
+پکیج `SharedKernel` متدهای جدیدی را در کلاس `IdsService` برای تعامل با بخش‌های مختلف چارت سازمانی (ادارات، سمت‌ها و انتساب کاربران) فراهم کرده است. این متدها از Scopes احراز هویت سرویس-به-سرویس (Client Credentials) با شناسهٔ دسترسی `get_chart_data_scope` استفاده می‌کنند:
+
+* **`GetDepartmentTreeAsync()`**: دریافت درخت کامل ساختار ادارات و دپارتمان‌ها در قالب شیء `DepartmentApiDto`.
+* **`GetPositionsByDepartmentAsync()`**: دریافت لیست سمت‌های سازمانی تعریف‌شده در قالب `List<PositionApiDto>`.
+* **`GetUserPositionsByDepartmentAsync()`**: دریافت لیست تمامی انتساب‌های کاربران به سمت‌های سازمانی در قالب `List<UserPositionApiDto>`.
+* **`GetActiveAssignmentsByDepartmentAsync()`**: دریافت لیست انتساب‌های فعال کاربران به سمت‌های سازمانی.
+* **`GetDepartmentTreeWithDetailsAsync()`**: دریافت درخت ادارات همراه با جزئیات کامل دپارتمان‌ها و دپارتمان‌های زیرمجموعه در قالب `DepartmentTreeApiDto`.
+* **`GetUsersFromParentToLeafAsync()`**: دریافت لیست کاربران از بالاترین سطح درخت سازمانی تا برگ‌ها.
+* **`GetActiveUsersFromParentToLeafAsync()`**: دریافت لیست کاربران فعال از ریشه تا برگ‌ها.
+
+این متدها خروجی خود را در قالب شیء استاندارد `ApiReponse<T>` برمی‌گردانند.
+
+## مدیریت رویدادهای وب‌هووک (Webhook Event Handling)
+
+برای به‌روزرسانی بلادرنگ اطلاعات محلی سیستم شما همگام با تغییرات در پنل بیرساین (مانند افزودن اداره جدید، تغییر سمت کاربر، ویرایش مشخصات و غیره)، مکانیزم وب‌هووک تعبیه شده است. با فعال‌سازی این قابلیت، بیرساین بلافاصله پس از هر تغییر، اطلاعات رویداد را به Endpoint مشخص‌شده ارسال می‌کند.
+
+### ۱. فعال‌سازی و ثبت وب‌هووک در Program.cs
+
+هنگام صدا زدن متد `AddBirSignAuthentication` می‌توانید آدرس وب‌هووک و هندلر پردازش رویدادها را ثبت کنید. 
+
+در متد `webhookHandler` شیء `IServiceProvider` به همراه بدنه رویداد (`WebhookEvent`) ارسال می‌شود که به شما اجازه می‌دهد سرویس‌های Scoped مانند `DbContext` خود را بسازید و تغییرات را مستقیماً در دیتابیس اعمال کنید:
+
+<div dir="ltr">
+
+```csharp
+if (BirSignSettings.IsUseBirSign(builder.Configuration))
+{
+    builder.Services.AddBirSignAuthentication(
+        builder.Configuration,
+        manageUser: UserHelper.EnsureUserExistsAsync,
+        webhookUrl: "/api/birsign/webhook", // آدرس وب‌هووک برنامه شما
+        webhookHandler: async (serviceProvider, webhookEvent) =>
+        {
+            // ایجاد یک Scope جهت دسترسی به دیتابیس محلی
+            using var scope = serviceProvider.CreateScope();
+            var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+            switch (webhookEvent)
+            {
+                case DepartmentCreatedEvent deptCreated:
+                    var deptDto = deptCreated.Department;
+                    dbContext.Departments.Add(new Department {
+                        Id = deptDto.Id,
+                        Title = deptDto.Title,
+                        ParentDepartmentId = deptDto.ParentDepartmentId,
+                        FullName = deptDto.FullName,
+                        Level = deptDto.Level
+                    });
+                    break;
+
+                case DepartmentUpdatedEvent deptUpdated:
+                    var updatedDto = deptUpdated.Department;
+                    var existingDept = await dbContext.Departments.FindAsync(updatedDto.Id);
+                    if (existingDept != null)
+                    {
+                        existingDept.Title = updatedDto.Title;
+                        existingDept.ParentDepartmentId = updatedDto.ParentDepartmentId;
+                        existingDept.FullName = updatedDto.FullName;
+                        existingDept.Level = updatedDto.Level;
+                        dbContext.Departments.Update(existingDept);
+                    }
+                    break;
+
+                case DepartmentDeletedEvent deptDeleted:
+                    var existing = await dbContext.Departments.FindAsync(deptDeleted.DepartmentId);
+                    if (existing != null)
+                    {
+                        dbContext.Departments.Remove(existing);
+                    }
+                    break;
+
+                case PositionCreatedEvent posCreated:
+                    var posDto = posCreated.Position;
+                    dbContext.Positions.Add(new Position {
+                        Id = posDto.Id,
+                        Title = posDto.Title,
+                        DepartmentId = posDto.DepartmentId,
+                        PositionType = posDto.PositionType,
+                        Row = posDto.Row
+                    });
+                    break;
+
+                // پردازش رویدادهای دیگر مانند سمت کاربر و به‌روزرسانی پروفایل
+                case UserPositionCreatedEvent upCreated:
+                    // همسان‌سازی انتساب کاربر به سمت سازمانی
+                    break;
+
+                case UserProfileUpdatedEvent profileUpdated:
+                    // به‌روزرسانی اطلاعات پروفایل کاربر
+                    break;
+            }
+
+            await dbContext.SaveChangesAsync();
+        });
+}
+```
+
+</div>
+
+### ۲. رویدادهای وب‌هووک پشتیبانی‌شده
+
+کلاس پایه رویدادها `WebhookEvent` نام دارد و رویدادهای ارسالی بیرساین به فرزندان پلی‌مورفیک آن دیسپچ می‌شوند:
+
+* **دپارتمان‌ها**: `DepartmentCreatedEvent`، `DepartmentUpdatedEvent`، `DepartmentDeletedEvent`
+* **سمت‌ها**: `PositionCreatedEvent`، `PositionUpdatedEvent`، `PositionDeletedEvent`
+* **انتساب سمت‌ها**: `UserPositionCreatedEvent`، `UserPositionUpdatedEvent`، `UserPositionDeletedEvent`
+* **پروفایل کاربری**: `UserProfileUpdatedEvent`
 
 </div>
