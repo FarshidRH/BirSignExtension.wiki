@@ -1,12 +1,12 @@
 <div dir="rtl">
 
-# راه‌اندازی سریع — اتصال پروژه‌های ‪.‬NET (Core) به سامانه احراز هویت بیرساین
+# راه‌اندازی سریع — ‪.‬NET (Core)
 
-این راهنما مراحل لازم برای اتصال سریع برنامه‌های وب مبتنی بر **‪.‬NET (Core)** به سامانهٔ SSO سازمانی **بیرساین** را توضیح می‌دهد. با طی این مراحل، فرایند ورود، ثبت‌نام، خروج و دریافت نقش‌ها و Claimهای کاربر به‌طور کامل از طریق بیرساین مدیریت خواهد شد.
+این راهنما کوتاه‌ترین مسیر اتصال یک برنامهٔ **ASP.NET Core** به بیرساین است. در پایان، ورود، ثبت‌نام، خروج و دریافت نقش‌ها و Claimها به‌طور کامل از طریق بیرساین انجام می‌شود.
 
-## ۱. نصب پکیج NuGet
+> پیش از شروع، [[BirSign Prerequisites]] را بخوانید و `ClientId`، `ClientSecret` و آدرس‌ها را در دست داشته باشید. بدون آن‌ها این راهنما تا مرحلهٔ آخر پیش می‌رود و بعد شکست می‌خورد.
 
-برای فعال‌سازی اتصال آسان به بیرساین، ابتدا پکیج زیر را به پروژه اضافه کنید:
+## ۱. نصب پکیج
 
 <div dir="ltr">
 
@@ -16,11 +16,9 @@ dotnet add package MapIdeaHub.BirSign.NetCoreExtension
 
 </div>
 
-این پکیج شامل تمام پیکربندی‌های OIDC و متدهای الحاقی لازم برای یکپارچه‌سازی سریع است.
+پشتیبانی از `net8.0`، `net9.0` و `net10.0`. بستهٔ `SharedKernel` (شامل DTOها و `IdsService`) به‌صورت خودکار نصب می‌شود.
 
-## ۲. افزودن تنظیمات بیرساین به appsettings.json
-
-در فایل `appsettings.json` بخش زیر را اضافه کنید:
+## ۲. تنظیمات در appsettings.json
 
 <div dir="ltr">
 
@@ -39,14 +37,25 @@ dotnet add package MapIdeaHub.BirSign.NetCoreExtension
 
 </div>
 
-**نکته:**
+<div dir="ltr">
 
-* گزینهٔ `IsUse` برای سوییچ بین حالت ورود محلی (Local Identity) و SSO بیرساین استفاده می‌شود.
-* `ClientId` و `ClientSecret` برای هر نرم‌افزار یکتا بوده و توسط ادمین سامانه بیرساین به شما تحویل داده خواهد شد.
+| کلید | توضیح |
+| --- | --- |
+| `IsUse` | سوییچ بین ورود محلی و SSO. کل بسته پشت این کلید غیرفعال می‌شود |
+| `ClientId` / `ClientSecret` | از مدیر بیرساین. **Secret در محیط عملیاتی از متغیر محیطی** خوانده شود، نه از این فایل |
+| `Authority` | میزبان صفحات ورود و Token Endpoint |
+| `ApiUri` | میزبان APIهای مدیریتی — **میزبانی متفاوت از `Authority`** |
+| `RedirectUri` | مسیری که کد Authorization به آن برمی‌گردد (`CallbackPath`) |
+| `LogoutRedirectUri` | مسیر خروج Front-Channel (`RemoteSignOutPath`) |
+| `PostLogoutRedirectUri` | مسیر بازگشت پس از خروج (`SignedOutCallbackPath`) |
 
-## ۳. فعال‌سازی احراز هویت بیرساین در Program.cs
+</div>
 
-متد الحاقی زیر در پکیج NetCoreExtension ارائه شده و پیکربندی کامل OIDC را انجام می‌دهد:
+سه مسیر آخر باید **دقیقاً** با آنچه در بیرساین ثبت شده یکی باشند و باید واقعاً به برنامهٔ شما برسند — نه به یک Fallback مثل `index.html`.
+
+## ۳. فعال‌سازی در Program.cs
+
+امضای کامل متد الحاقی:
 
 <div dir="ltr">
 
@@ -55,12 +64,15 @@ public static IServiceCollection AddBirSignAuthentication(
     this IServiceCollection services,
     IConfiguration configuration,
     Func<IServiceProvider, ClaimsIdentity, Task>? manageUser = null,
-    Action<OpenIdConnectOptions>? optionsConfigurator = null)
+    Action<OpenIdConnectOptions>? optionsConfigurator = null,
+    string? webhookUrl = "/api/birsign/webhook",
+    Func<IServiceProvider, WebhookEvent, Task>? webhookHandler = null,
+    string? signInScheme = null)
 ```
 
 </div>
 
-در فایل `Program.cs` قطعه کد زیر را اضافه کنید:
+سادهٔ‌ترین حالت — بسته صاحب نشست است:
 
 <div dir="ltr">
 
@@ -73,28 +85,52 @@ if (BirSignSettings.IsUseBirSign(builder.Configuration))
 
 </div>
 
-این کد به‌طور خودکار فرایند اتصال به بیرساین را فعال می‌کند.
+> ⚠️ **اگر برنامهٔ شما ASP.NET Core Identity دارد، همین‌جا متوقف شوید.** این فراخوانی `AddAuthentication` را دوباره صدا می‌زند و `DefaultScheme` و `DefaultSignInScheme` را به کوکی خودش می‌دهد؛ نتیجه آنکه هر `[Authorize]` در برنامه به کوکی اشتباه نگاه می‌کند و کاربران واردشده، خارج به‌نظر می‌رسند. در آن حالت باید `signInScheme` را پاس دهید — [[Advanced Configuration (NetCore)]].
 
-## ۴. هدایت کاربر به صفحهٔ ورود بیرساین در متد Login
+بسته این‌ها را پیکربندی می‌کند: `ResponseType = code`، `UsePkce = true`، `ResponseMode = Query`، دریافت Claim از UserInfo Endpoint، اسکوپ‌های `openid` و `profile`، و **PAR** (روی ‪.‬NET 9 به بالا به‌صورت بومی، روی ‪.‬NET 8 با کمک `ParHelper`).
 
-در صورتی که SSO فعال باشد، صفحهٔ لاگین داخلی نباید نمایش داده شود.
+## ۴. در دسترس قرار دادن مسیرهای بیرساین
 
-در ابتدای متد `Login` کد زیر را قرار دهید:
+بسته یک `BirSignController` دارد که مسیرهای `/BirSign/Login` و `/BirSign/BackChannelLogout` را فراهم می‌کند. چون این کنترلر در **اسمبلی دیگری** قرار دارد، اگر مسیرها به `404` خوردند آن اسمبلی را به‌عنوان Application Part معرفی کنید:
+
+<div dir="ltr">
+
+```csharp
+builder.Services
+    .AddControllersWithViews()
+    .AddApplicationPart(typeof(MapIdeaHub.BirSign.NetCoreExtension.Controllers.BirSignController).Assembly);
+```
+
+</div>
+
+## ۵. ورود
+
+در ابتدای اکشن `Login` خودتان:
 
 <div dir="ltr">
 
 ```csharp
 if (BirSignSettings.IsUseBirSign(_configuration))
 {
-    return Redirect(BirSignConstants.LoginUri);
+    return Redirect(BirSignConstants.LoginUri);   // "/BirSign/Login"
 }
 ```
 
 </div>
 
-## ۵. هدایت کاربر به صفحه ثبت‌نام بیرساین در متد Register
+## ۶. ثبت‌نام، فراموشی رمز و پروفایل
 
-برای غیرفعال کردن ثبت‌نام داخلی و هدایت کاربر به ثبت‌نام SSO، در ابتدای متد `Register` کد زیر را قرار دهید:
+سه آدرس زیر پس از فراخوانی `AddBirSignAuthentication` آمادهٔ استفاده‌اند:
+
+<div dir="ltr">
+
+```csharp
+BirSignSettings.RegisterUri          // {Authority}/Account/Register
+BirSignSettings.ForgotPasswordUri    // {Authority}/Account/ForgotPassword
+BirSignSettings.ManageUri            // {Authority}/Manage
+```
+
+</div>
 
 <div dir="ltr">
 
@@ -107,9 +143,11 @@ if (BirSignSettings.IsUseBirSign(_configuration))
 
 </div>
 
-## ۶. فعال‌سازی خروج یکپارچه (Single Logout) در متد Logout
+> **لینک «رمز عبور را فراموش کرده‌اید؟» را جدی بگیرید.** کاربری که از طریق API (`SendUsersAsync`) در بیرساین ساخته می‌شود **بدون رمز عبور** ساخته می‌شود؛ تنها راه او برای گرفتن اولین رمز، همین صفحه است. جزئیات در [[Management APIs]].
+>
+> این سه مقدار از نسخهٔ **5.0.0** داخل خود `AddBirSignAuthentication` مقداردهی می‌شوند. در نسخه‌های پیش از آن، `RegisterUri` تا اولین Challenge مقدار `null` داشت — یعنی دقیقاً وقتی که صفحهٔ ورود می‌خواست آن را نمایش دهد.
 
-برای خروج کامل از بیرساین و حذف کوکی‌های محلی، در ابتدای متد `Logout` کد زیر را اضافه کنید:
+## ۷. خروج یکپارچه
 
 <div dir="ltr">
 
@@ -126,22 +164,55 @@ if (BirSignSettings.IsUseBirSign(_configuration))
 
 </div>
 
-این کد کاربر را وارد جریان استاندارد OIDC Front-Channel Logout می‌کند.
+خط اول کوکی محلی را پاک می‌کند و خط دوم کاربر را وارد جریان End-Session بیرساین می‌کند تا نشست مرکزی هم بسته شود. اگر فقط خط دوم را بنویسید، کاربر از بیرساین خارج می‌شود اما کوکی محلی باقی می‌ماند.
 
-## ۷. دسترسی به نقش‌ها و Claimهای کاربر
+> در حالت `signInScheme` (وقتی برنامه صاحب نشست است) نام Scheme در خط اول با نام Scheme برنامهٔ شماست، نه `CookieAuthenticationDefaults`.
 
-پس از انجام تنظیمات بالا:
+## ۸. خروج Back-Channel
 
-* ورود کاربر کاملاً از طریق بیرساین انجام می‌شود.
-* تمام claimها و نقش‌های کاربر داخل `User.Identity` موجود خواهند بود.
-* پکیج NetCoreExtension به‌صورت خودکار Claimsهای دریافت‌شده از بیرساین را پردازش و در قالب قابل استفاده در پروژه اعمال می‌کند.
+در حالت پیش‌فرض، بسته این را خودکار مدیریت می‌کند: اکشن `BackChannelLogout` توکن خروج را اعتبارسنجی می‌کند و `sub` را برای ۲۴ ساعت در `IMemoryCache` با کلید `RevokedUser_{sub}` علامت می‌زند؛ رویداد `OnValidatePrincipal` کوکی در هر درخواست بعدی آن را می‌بیند و نشست را باطل می‌کند.
 
-بنابراین تمام بخش‌های سیستم که قبلاً بر اساس کاربران محلی کار می‌کردند، بدون نیاز به تغییر اساسی همچنان کار خواهند کرد.
+> **دو محدودیت که باید بدانید:** این حافظه **درون‌فرآیندی** است — با Restart پاک می‌شود و بین چند Instance مشترک نیست. همچنین کلید آن `sub` است، پس اگر برنامهٔ شما کوکی خودش را صادر می‌کند و `sub` را در آن نگه نمی‌دارد، این سازوکار کار نمی‌کند. در هر دو حالت، مسیر درست پیاده‌سازی Endpoint اختصاصی است — [[Advanced Configuration (NetCore)]].
 
-## پایان
+## ۹. دسترسی به نقش‌ها و Claimها
 
-اکنون پروژهٔ ‪.‬NET (Core) شما به‌طور کامل به سامانهٔ احراز هویت یکپارچهٔ بیرساین متصل شده است.
+پس از ورود، همهٔ Claimهای کاربر در `User.Identity` موجود است. بسته به‌صورت خودکار هر Claim با نوع `MPI_*` را به یک Claim از نوع `role` تبدیل می‌کند، بنابراین این کد کار می‌کند:
 
-در صورت نیاز به پیکربندی‌های پیشرفته‌تر (مانند مدیریت کاربر، شخصی‌سازی Claims، تغییر جریان OIDC، یا اتصال به APIها)، صفحات بعدی همین Wiki را مشاهده کنید.
+<div dir="ltr">
+
+```csharp
+[Authorize(Roles = "Admin")]
+public IActionResult AdminPanel() => View();
+```
+
+</div>
+
+> ⚠️ **اما اگر نقش‌ها را در پایگاه دادهٔ خودتان همگام می‌کنید، روی نام تطبیق ندهید.** مقدار Claim، *نام نمایشی* نقش است که مدیر بیرساین هر لحظه می‌تواند تغییرش دهد و آن تغییر بی‌سروصدا مجوزدهی شما را می‌شکند. شناسهٔ پایدار، `SourcePrimaryKey` است که در **نوع** Claim قرار دارد:
+
+<div dir="ltr">
+
+```csharp
+IReadOnlyList<BirSignRole> roles = identity.GetBirSignRoles();
+// roles[0].SourcePrimaryKey  → کلیدی که خودتان ثبت کرده‌اید (پایدار)
+// roles[0].Name              → نام نمایشی (قابل تغییر)
+```
+
+</div>
+
+فهرست کامل Claimها و معنای هرکدام: [[Claims Reference]].
+
+## گام بعدی
+
+<div dir="ltr">
+
+| اگر می‌خواهید… | بروید به |
+| --- | --- |
+| کاربر را در پایگاه دادهٔ خودتان ذخیره کنید | [[Advanced Configuration (NetCore)]] |
+| با ASP.NET Core Identity هم‌زیستی کنید | [[Advanced Configuration (NetCore)]] |
+| نقش‌ها، Claimها یا کاربران را به بیرساین بفرستید | [[Management APIs]] |
+| تغییرات چارت سازمانی را دریافت کنید | [[Webhooks]] |
+| خطایی را عیب‌یابی کنید | [[Troubleshooting]] |
+
+</div>
 
 </div>

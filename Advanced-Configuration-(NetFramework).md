@@ -1,23 +1,16 @@
 <div dir="rtl">
 
-# **پیکربندی‌های پیشرفته (‪.‬NET Framework)**
+# پیکربندی‌های پیشرفته — ‪.‬NET Framework
 
-در این بخش قابلیت‌های پیشرفتهٔ اتصال به بیرساین در نرم‌افزارهای وب مبتنی بر **‪.‬NET Framework** معرفی شده‌اند. این قابلیت‌ها در مواقعی استفاده می‌شوند که:
+این صفحه سناریوهایی فراتر از [[Quick Start (NetFramework)]] را پوشش می‌دهد:
 
-* نیاز به **ذخیرهٔ کاربران پس از ورود (Local User Storage)** وجود دارد
-* نیاز به ذخیره یا همسان‌سازی **نقش‌ها و Claimهای محلی** وجود دارد
-* نیاز به **شخصی‌سازی تنظیمات OIDC** وجود دارد
-* نیاز به **ارسال نقش‌های محلی به بیرساین** یا مدیریت نقش‌ها وجود دارد
+* ذخیرهٔ کاربر در پایگاه دادهٔ خودتان (`manageUser`)
+* سفارشی‌سازی جریان OIDC (`optionsConfigurator`)
+* خروج Back-Channel در Web Farm
 
-## ذخیره‌سازی کاربر به صورت محلی (Local User Storage)
+> **تفاوت بنیادی با نسخهٔ ‪.‬NET Core:** اینجا پارامتری معادل `signInScheme` وجود ندارد. `UseBirSignAuthentication` همیشه `SignInAsAuthenticationType = DefaultAuthenticationTypes.ApplicationCookie` می‌گذارد، یعنی نشست همیشه روی کوکی خود برنامه ساخته می‌شود. این همان چیزی است که یک برنامهٔ ASP.NET Identity روی OWIN می‌خواهد، پس مسئلهٔ بازنویسی Schemeها که در نسخهٔ Core وجود دارد، اینجا پیش نمی‌آید.
 
-در برخی سناریوها لازم است اطلاعات کاربر پس از لاگین در پایگاه داده سیستم شما ذخیره شود؛ برای مثال:
-
-* سیستم Audit و ثبت عملیات
-* وجود جداول مرتبط مانند سفارشات، تراکنش‌ها، پروفایل کاربران
-* نیاز به همسان‌سازی نقش‌ها و دسترسی‌ها
-
-برای این منظور در پکیج NetFrameworkExtension یک پارامتر اختیاری در متد الحاقی ‍‍`UseBirSignAuthentication` معرفی شده است:
+## ۱. ذخیره‌سازی کاربر محلی — `manageUser`
 
 <div dir="ltr">
 
@@ -27,17 +20,7 @@ Func<ClaimsIdentity, Task> manageUser
 
 </div>
 
-چنانچه قصد دارید کاربر بعد از ورود در سیستم شما ذخیره شود، به‌جای خط زیر:
-
-<div dir="ltr">
-
-```csharp
-app.UseBirSignAuthentication();
-```
-
-</div>
-
-باید از نمونه زیر استفاده کنید:
+توجه کنید که برخلاف نسخهٔ Core، این Delegate پارامتر `IServiceProvider` **نمی‌گیرد**؛ سرویس‌ها را از `HttpContext.Current` و OWIN Context بردارید.
 
 <div dir="ltr">
 
@@ -48,8 +31,6 @@ app.UseBirSignAuthentication(
 
 </div>
 
-نمونهٔ کامل کلاس `UserHelper`:
-
 <div dir="ltr">
 
 ```csharp
@@ -57,21 +38,24 @@ public class UserHelper
 {
     public static async Task EnsureUserExistsAsync(ClaimsIdentity identity)
     {
-        var userManager = HttpContext.Current.GetOwinContext().GetUserManager<ApplicationUserManager>();
+        var userManager = HttpContext.Current.GetOwinContext()
+            .GetUserManager<ApplicationUserManager>();
+
         ApplicationUser user = await userManager.FindByNameAsync(identity.Name);
 
         if (user == null)
         {
             user = new ApplicationUser()
             {
-                Name = identity.Claims.FirstOrDefault(c => c.Type == "MPH_name")?.Value ?? "",
-                Family = identity.Claims.FirstOrDefault(c => c.Type == "MPH_family")?.Value ?? "",
-                BirthDay = identity.Claims.FirstOrDefault(c => c.Type == "MPH_birthdate")?.Value ?? "",
-                Email = identity.Claims.FirstOrDefault(c => c.Type == "MPH_email")?.Value ?? "",
-                PhoneNumber = identity.Claims.FirstOrDefault(c => c.Type == "MPH_phonenumber")?.Value ?? "",
+                Name = identity.FindFirst("MPH_name")?.Value ?? "",
+                Family = identity.FindFirst("MPH_family")?.Value ?? "",
+                BirthDay = identity.FindFirst("MPH_birthdate")?.Value ?? "",
+                Email = identity.FindFirst("MPH_email")?.Value ?? "",
+                PhoneNumber = identity.FindFirst("MPH_phonenumber")?.Value ?? "",
                 NationalCode = identity.Name,
                 UserName = identity.Name
             };
+
             await userManager.CreateAsync(user);
         }
     }
@@ -80,18 +64,9 @@ public class UserHelper
 
 </div>
 
-این متد تنها زمانی اجرا می‌شود که کاربر لاگین کند.
+این Callback داخل `SecurityTokenValidated` و **در هر ورود** اجرا می‌شود، نه فقط بار اول — پس جای مناسبی است برای تازه‌سازی فیلدهایی که بیرساین صاحبشان است.
 
-## تغییر تنظیمات ‫OIDC‬ (Customize OpenIdConnect Options)
-
-در برخی شرایط لازم است تنظیمات پیش‌فرض بیرساین برای OIDC سفارشی‌سازی شود؛ مثلاً:
-
-* اضافه کردن Scopes جدید
-* تنظیم ResponseType
-* تغییر Callback Path
-* اضافه‌کردن Claimهای سفارشی
-
-پارامتر اختیاری زیر برای همین منظور در متد الحاقی ‍‍`UseBirSignAuthentication` ارائه شده است:
+## ۲. سفارشی‌سازی OIDC — `optionsConfigurator`
 
 <div dir="ltr">
 
@@ -101,114 +76,90 @@ Action<OpenIdConnectAuthenticationOptions> optionsConfigurator
 
 </div>
 
-نمونهٔ استفاده:
-
 <div dir="ltr">
 
 ```csharp
 app.UseBirSignAuthentication(
     optionsConfigurator: options =>
     {
-        options.Scope = "openid profile offline_access";
-        options.SaveTokens = true;
+        options.Scope = OpenIdConnectScope.OpenIdProfile + " address";
+        options.UseTokenLifetime = true;
     });
 ```
 
 </div>
 
-## ارسال نقش‌های محلی به بیرساین
-
-اگر سیستم شما نقش‌های محلی دارد اما می‌خواهید این نقش‌ها در بیرساین نیز قابل استفاده باشند یا به نحو دیگری در بیرساین ثبت شوند، سرویس زیر در پکیج NetFrameworkExtension فراهم شده است:
+> ⚠️ **`Notifications` را با یک شیء تازه جایگزین نکنید.** بسته در آن `SecurityTokenValidated` (نگاشت Claimهای `MPI_` به نقش و فراخوانی `manageUser`) و `RedirectToIdentityProvider` (فعال‌سازی PAR) را تنظیم می‌کند. اگر یک `OpenIdConnectAuthenticationNotifications` تازه بسازید، هر دو از بین می‌روند و علامتش این است که کاربر وارد می‌شود ولی هیچ نقشی ندارد.
+>
+> اگر لازم است رفتاری اضافه کنید، Delegate موجود را نگه دارید و آن را صدا بزنید:
 
 <div dir="ltr">
 
 ```csharp
-IdsService.SendRolesAsync
+optionsConfigurator: options =>
+{
+    var inner = options.Notifications.SecurityTokenValidated;
+    options.Notifications.SecurityTokenValidated = async n =>
+    {
+        await inner(n);
+        // کار شما
+    };
+}
 ```
 
 </div>
 
-نمونهٔ استفاده در یک کنترلر:
+> ⚠️ **`address` را تا وقتی مدیر بیرساین آن اسکوپ را به Client نداده اضافه نکنید.** اسکوپی که Client مجاز به آن نیست نادیده گرفته نمی‌شود؛ کل درخواست رد می‌شود و هیچ‌کس نمی‌تواند وارد شود.
+
+## ۳. خروج Back-Channel در Web Farm
+
+بسته `sub` باطل‌شده را در `MemoryCache.Default` با کلید `RevokedUser_{sub}` نگه می‌دارد و یک Middleware در OWIN در هر درخواست آن را بررسی می‌کند.
+
+این حافظه **درون‌فرآیندی** است. در دو حالت کافی نیست:
+
+* **Recycle شدن Application Pool** علامت‌ها را پاک می‌کند و نشست‌های باطل‌شده دوباره معتبر می‌شوند؛
+* **چند سرور پشت Load Balancer** — اعلان خروج فقط به یکی می‌رسد و بقیه چیزی نمی‌دانند.
+
+راه‌حل، جایگزینی این انبار با یک انبار مشترک (پایگاه داده یا Redis) است. اکشن `BackChannelLogout` را در کنترلر خودتان بازنویسی کنید و به‌جای `MemoryCache.Default`، `sub` را در انبار مشترک ثبت کنید؛ سپس یک Middleware مشابه بنویسید که همان انبار را بخواند.
+
+منطق اعتبارسنجی توکن خروج باید سه چیز را بررسی کند: امضا و صادرکننده، **نبودِ** `nonce`، و **بودنِ** Claim نوع `events`. توضیح کامل و نمونهٔ کد در [[Advanced Configuration (NetCore)]] آمده و منطق آن مستقل از پلتفرم است.
+
+> **بیرساین دو اعلان می‌فرستد و اولی Claim نوع `events` ندارد** — پس یک `400` و بلافاصله یک `200` در لاگ، رفتار طبیعی است، نه ایراد.
+
+## ۴. AntiForgery
+
+`UseBirSignAuthentication` مقدار `AntiForgeryConfig.UniqueClaimTypeIdentifier` را برابر `NameClaimType` تنظیم می‌کند (یعنی `name`). این کار لازم است تا `@Html.AntiForgeryToken()` با Claimهای بیرساین کار کند؛ بدون آن، ASP.NET دنبال `NameIdentifier` می‌گردد که در توکن بیرساین لزوماً یکتا نیست و خطای «claim of type ... was not present» می‌دهد.
+
+اگر خودتان این مقدار را جای دیگری تنظیم می‌کنید، توجه کنید که فراخوانی بسته آن را بازنویسی می‌کند — پس تنظیم خودتان را **بعد از** آن بگذارید.
+
+## ۵. Webhookها
+
+پارامترهای `webhookUrl` و `webhookHandler` تغییرات چارت سازمانی را دریافت می‌کنند. صفحهٔ جداگانه: [[Webhooks]].
+
+## ۶. ارسال به بیرساین
+
+`IdsService` در `SharedKernel` است و در هر دو پلتفرم یکسان کار می‌کند. در ‪.‬NET Framework آن را دستی بسازید:
 
 <div dir="ltr">
 
 ```csharp
 public class BirSignManageController : Controller
 {
-    private readonly IdsService _idsService;
-    private ApplicationRoleManager _roleManager;
-
-    public ApplicationRoleManager RoleManager
-    {
-        get => _roleManager ?? HttpContext.GetOwinContext().GetUserManager<ApplicationRoleManager>();
-        private set => _roleManager = value;
-    }
-
-    public BirSignManageController()
-    {
-        _idsService = new IdsService(
-            ConfigurationManager.AppSettings["BirSign:Authority"],
-            ConfigurationManager.AppSettings["BirSign:ApiUri"],
-            ConfigurationManager.AppSettings["BirSign:ClientId"],
-            ConfigurationManager.AppSettings["BirSign:ClientSecret"]);
-    }
-
-    public BirSignManageController(
-        ApplicationRoleManager roleManager) : this()
-    {
-        RoleManager = roleManager;
-    }
+    private readonly IdsService _idsService = new IdsService(
+        ConfigurationManager.AppSettings["BirSign:Authority"],
+        ConfigurationManager.AppSettings["BirSign:ApiUri"],
+        ConfigurationManager.AppSettings["BirSign:ClientId"],
+        ConfigurationManager.AppSettings["BirSign:ClientSecret"]);
 
     public async Task<ActionResult> SendRoles()
     {
-        var roles = await RoleManager.Roles
-            .AsNoTracking()
-            .Select(x => new RoleInfo
-            {
-                Name = x.Name,
-                SourcePrimaryKey = x.Id,
-            })
-            .ToListAsync();
-
-        foreach (var role in roles)
-        {
-            switch (role.Name)
-            {
-                case "Admin":
-                    role.IsPublicForAll = false;
-                    role.IsPublicForOrganUsers = false;
-                    role.Description = "دسترسی ادمین برای مدیریت کامل سیستم";
-                    break;
-                case "User":
-                    role.IsPublicForAll = true;
-                    role.IsPublicForOrganUsers = false;
-                    role.Description = "دسترسی عمومی برای کاربران عادی سامانه";
-                    break;
-                default:
-                    throw new NotImplementedException($"The role of '{role.Name}' is not defined in the system.");
-            }
-        }
-
-        var result = await _idsService.SendRolesAsync(new RoleRequest { Roles = roles });
-        return Json(result, JsonRequestBehavior.AllowGet);
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            if (_roleManager != null)
-            {
-                _roleManager.Dispose();
-                _roleManager = null;
-            }
-
-            base.Dispose(disposing);
-        }
+        // ...
     }
 }
 ```
 
 </div>
+
+جزئیات کامل، فیلدها و دام‌ها: [[Management APIs]].
 
 </div>

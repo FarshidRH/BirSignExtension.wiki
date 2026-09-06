@@ -1,23 +1,98 @@
 <div dir="rtl">
 
-# **پیکربندی‌های پیشرفته (‪.‬NET Core)**
+# پیکربندی‌های پیشرفته — ‪.‬NET Core
 
-در این بخش قابلیت‌های پیشرفتهٔ اتصال به بیرساین در نرم‌افزارهای مبتنی بر **ASP.NET Core** معرفی شده‌اند. این قابلیت‌ها در مواقعی استفاده می‌شوند که:
+این صفحه سناریوهایی را پوشش می‌دهد که فراتر از [[Quick Start (NetCore)]] هستند:
 
-* نیاز به **ذخیرهٔ کاربران پس از ورود (Local User Storage)** وجود دارد
-* نیاز به ذخیره یا همسان‌سازی **نقش‌ها و Claimهای محلی** وجود دارد
-* نیاز به **شخصی‌سازی تنظیمات OIDC** وجود دارد
-* نیاز به **ارسال نقش‌های محلی به بیرساین** یا مدیریت نقش‌ها وجود دارد
+* هم‌زیستی با **ASP.NET Core Identity** (`signInScheme`)
+* ذخیرهٔ کاربر در پایگاه دادهٔ خودتان (`manageUser`)
+* سفارشی‌سازی جریان OIDC (`optionsConfigurator`)
+* پیاده‌سازی اختصاصی خروج Back-Channel
 
-## ذخیره‌سازی کاربر به صورت محلی (Local User Storage)
+## ۱. هم‌زیستی با ASP.NET Core Identity — `signInScheme`
 
-در برخی سناریوها لازم است اطلاعات کاربر پس از لاگین در پایگاه داده سیستم شما ذخیره شود؛ برای مثال:
+### مسئله
 
-* سیستم Audit و ثبت عملیات
-* وجود جداول مرتبط مانند سفارشات، تراکنش‌ها، پروفایل کاربران
-* نیاز به همسان‌سازی نقش‌ها و دسترسی‌ها
+`AddBirSignAuthentication` در حالت پیش‌فرض، `services.AddAuthentication(...)` را **دوباره** صدا می‌زند و `DefaultScheme` و `DefaultSignInScheme` را به Cookie Scheme خودش می‌دهد.
 
-برای این منظور در پکیج NetCoreExtension یک پارامتر اختیاری در متد الحاقی ‍‍`AddBirSignAuthentication` معرفی شده است:
+در برنامه‌ای که خودش صاحب کوکی است — هر چیزی که روی ASP.NET Core Identity بنا شده — نتیجه این است که هر `[Authorize]` در برنامه به **کوکی اشتباه** نگاه می‌کند. علامت بیرونی‌اش گیج‌کننده است: ورود موفق به‌نظر می‌رسد، اما کاربر در صفحهٔ بعد خارج است.
+
+### راه‌حل
+
+پارامتر `signInScheme` را پاس دهید. بسته آنگاه **فقط Handler‌ِ OpenID Connect** را اضافه می‌کند و Schemeهای پیش‌فرض را دست نمی‌زند:
+
+<div dir="ltr">
+
+```csharp
+builder.Services.AddIdentity<User, Role>().AddSignInManager<SignInManager>();
+
+if (BirSignSettings.IsUseBirSign(builder.Configuration))
+{
+    builder.Services.AddBirSignAuthentication(
+        builder.Configuration,
+        signInScheme: IdentityConstants.ExternalScheme);
+}
+```
+
+</div>
+
+`IdentityConstants.ExternalScheme` مقدار متعارف است: بیرساین به یک **Provider ورود خارجی** پشت Identity تبدیل می‌شود، دقیقاً مثل Google یا Microsoft.
+
+> این پارامتر از نسخهٔ **5.0.0** اضافه شده است. پیش از آن تنها راه‌حل، بازنویسی دوبارهٔ `AuthenticationOptions` **پس از** فراخوانی بسته بود (چون Callbackهای `Configure` به ترتیب ثبت اجرا می‌شوند). اگر روی نسخهٔ قدیمی‌تر گیر کرده‌اید:
+
+<div dir="ltr">
+
+```csharp
+builder.Services.Configure<AuthenticationOptions>(o =>
+{
+    o.DefaultScheme = IdentityConstants.ApplicationScheme;
+    o.DefaultSignInScheme = IdentityConstants.ExternalScheme;
+});
+```
+
+</div>
+
+### آنچه در این حالت بر عهدهٔ شماست
+
+با پاس دادن `signInScheme`، بسته دیگر نشست را کامل نمی‌کند. الگوی استاندارد Identity را خودتان می‌نویسید:
+
+<div dir="ltr">
+
+```csharp
+[HttpGet("challenge")]
+[AllowAnonymous]
+public IActionResult Challenge(string? next)
+{
+    var properties = _signInManager.ConfigureExternalAuthenticationProperties(
+        BirSignConstants.AuthenticationType,
+        Url.Action(nameof(Complete), new { next }));
+
+    return Challenge(properties, BirSignConstants.AuthenticationType);
+}
+
+[HttpGet("complete")]
+[AllowAnonymous]
+public async Task<IActionResult> Complete(string? next)
+{
+    var info = await _signInManager.GetExternalLoginInfoAsync();
+    if (info is null) { return Redirect("/?error=external_login_failed"); }
+
+    // 1) با ProviderKey کاربر را پیدا کنید، وگرنه بسازید و AddLoginAsync کنید
+    // 2) نقش‌ها را از info.Principal همگام کنید
+    // 3) SignInManager.SignInAsync
+    // 4) به برنامه بازگردید — next را با Url.IsLocalUrl اعتبارسنجی کنید
+}
+```
+
+</div>
+
+> ⚠️ **`next` را حتماً با `Url.IsLocalUrl` بررسی کنید.** بدون آن، `challenge?next=https://evil.example` یک Open Redirect از داخل جریان ورود است.
+
+> ⚠️ **`SignInManager.SignInAsync` متد `PreSignInCheck` را اجرا نمی‌کند.** یعنی `IUserConfirmation` و بررسی «آیا این حساب فعال است؟» — که مسیر ورود با رمز را محافظت می‌کند — در این مسیر دور زده می‌شود. اگر مفهومی مثل «حساب غیرفعال» دارید، باید **صریحاً** پیش از `SignInAsync` بررسی‌اش کنید.
+
+## ۲. ذخیره‌سازی کاربر محلی — `manageUser`
+
+اگر لازم است کاربر پس از ورود در پایگاه دادهٔ شما ذخیره شود — برای Audit، کلید خارجی از جداول دیگر، یا همگام‌سازی نقش‌ها:
 
 <div dir="ltr">
 
@@ -26,18 +101,6 @@ Func<IServiceProvider, ClaimsIdentity, Task>? manageUser
 ```
 
 </div>
-
-چنانچه قصد دارید کاربر بعد از ورود در سیستم شما ذخیره شود، به‌جای خط زیر:
-
-<div dir="ltr">
-
-```csharp
-builder.Services.AddBirSignAuthentication(builder.Configuration);
-```
-
-</div>
-
-باید از نمونه زیر استفاده کنید:
 
 <div dir="ltr">
 
@@ -48,8 +111,6 @@ builder.Services.AddBirSignAuthentication(
 ```
 
 </div>
-
-نمونهٔ کامل کلاس `UserHelper`:
 
 <div dir="ltr">
 
@@ -66,11 +127,11 @@ public class UserHelper
         {
             user = new()
             {
-                Name = identity.Claims.FirstOrDefault(c => c.Type == "MPH_name")?.Value ?? "",
-                Family = identity.Claims.FirstOrDefault(c => c.Type == "MPH_family")?.Value ?? "",
-                BirthDay = identity.Claims.FirstOrDefault(c => c.Type == "MPH_birthdate")?.Value ?? "",
-                Email = identity.Claims.FirstOrDefault(c => c.Type == "MPH_email")?.Value ?? "",
-                PhoneNumber = identity.Claims.FirstOrDefault(c => c.Type == "MPH_phonenumber")?.Value ?? "",
+                Name = identity.FindFirst("MPH_name")?.Value ?? "",
+                Family = identity.FindFirst("MPH_family")?.Value ?? "",
+                BirthDay = identity.FindFirst("MPH_birthdate")?.Value ?? "",
+                Email = identity.FindFirst("MPH_email")?.Value ?? "",
+                PhoneNumber = identity.FindFirst("MPH_phonenumber")?.Value ?? "",
                 NationalCode = identity.Name,
                 UserName = identity.Name
             };
@@ -83,18 +144,11 @@ public class UserHelper
 
 </div>
 
-این متد تنها زمانی اجرا می‌شود که کاربر لاگین کند.
+این Callback داخل رویداد `OnTokenValidated` و **در هر ورود** اجرا می‌شود، نه فقط بار اول. پس جای مناسبی است برای تازه‌سازی فیلدهایی که بیرساین صاحب آن‌هاست (نام، جنسیت) — همان‌هایی که به‌هرحال بازنویسی می‌شوند.
 
-## تغییر تنظیمات ‫OIDC‬ (Customize OpenIdConnect Options)
+> `serviceProvider` اینجا `HttpContext.RequestServices` است، پس سرویس‌های Scoped در دسترس‌اند. اگر کار سنگینی انجام می‌دهید، به یاد داشته باشید که این کد **در مسیر ورود کاربر** اجرا می‌شود و تأخیرش را کاربر حس می‌کند.
 
-در برخی شرایط لازم است تنظیمات پیش‌فرض بیرساین برای OIDC سفارشی‌سازی شود؛ مثلاً:
-
-* اضافه کردن Scopes جدید
-* تنظیم ResponseType
-* تغییر Callback Path
-* اضافه‌کردن Claimهای سفارشی
-
-پارامتر اختیاری زیر برای همین منظور در متد الحاقی ‍‍`AddBirSignAuthentication` ارائه شده است:
+## ۳. سفارشی‌سازی OIDC — `optionsConfigurator`
 
 <div dir="ltr">
 
@@ -104,8 +158,6 @@ Action<OpenIdConnectOptions>? optionsConfigurator
 
 </div>
 
-نمونهٔ استفاده:
-
 <div dir="ltr">
 
 ```csharp
@@ -113,102 +165,115 @@ builder.Services.AddBirSignAuthentication(
     builder.Configuration,
     optionsConfigurator: options =>
     {
-        options.Scope.Add("offline_access");
+        options.Scope.Add(OpenIdConnectScope.Address);
         options.SaveTokens = true;
     });
 ```
 
 </div>
 
-## ارسال نقش‌های محلی به بیرساین
-
-اگر سیستم شما نقش‌های محلی دارد اما می‌خواهید این نقش‌ها در بیرساین نیز قابل استفاده باشند یا به نحو دیگری در بیرساین ثبت شوند، سرویس زیر در پکیج NetCoreExtension فراهم شده است:
+### ⚠️ هرگز یک `OpenIdConnectEvents` تازه اختصاص ندهید
 
 <div dir="ltr">
 
 ```csharp
-IdsService.SendRolesAsync
+// ❌ اشتباه — هر چیزی که بسته تنظیم کرده پاک می‌شود
+options.Events = new OpenIdConnectEvents { OnRedirectToIdentityProvider = ... };
 ```
 
 </div>
 
-نمونهٔ استفاده در یک کنترلر:
+بسته در `Events` رویداد `OnTokenValidated` را تنظیم می‌کند — همان که Claimهای `MPI_` را به نقش تبدیل می‌کند و `manageUser` را صدا می‌زند — و روی `net8.0` رویداد `OnRedirectToIdentityProvider` را هم برای PAR. اختصاص یک شیء تازه، هر دو را از بین می‌برد و علامتش این است که کاربر وارد می‌شود ولی هیچ نقشی ندارد.
+
+روش درست، **زنجیر کردن** به Delegate موجود است:
 
 <div dir="ltr">
 
 ```csharp
-public class BirSignManageController(
-    IdsService idsService,
-    RoleManager<IdentityRole> roleManager) : Controller
+optionsConfigurator: options =>
 {
-    private readonly IdsService _idsService = idsService;
-    private readonly RoleManager<IdentityRole> _roleManager = roleManager;
-
-    public async Task<ActionResult> SendRoles()
+    var inner = options.Events.OnRedirectToIdentityProvider;
+    options.Events.OnRedirectToIdentityProvider = async context =>
     {
-        var roles = await _roleManager.Roles
-            .AsNoTracking()
-            .Select(x => new RoleInfo
-            {
-                Name = x.Name,
-                SourcePrimaryKey = x.Id,
-            })
-            .ToListAsync();
-
-        foreach (var role in roles)
-        {
-            switch (role.Name)
-            {
-                case "Admin":
-                    role.IsPublicForAll = false;
-                    role.IsPublicForOrganUsers = false;
-                    role.Description = "دسترسی ادمین برای مدیریت کامل سیستم";
-                    break;
-
-                case "User":
-                    role.IsPublicForAll = true;
-                    role.IsPublicForOrganUsers = false;
-                    role.Description = "دسترسی عمومی برای کاربران عادی سامانه";
-                    break;
-
-                default:
-                    throw new NotImplementedException(
-                        $"The role of '{role.Name}' is not defined in the system.");
-            }
-        }
-
-        var result = await _idsService.SendRolesAsync(new RoleRequest { Roles = roles });
-        return Json(result);
-    }
+        await inner(context);            // ابتدا کار بسته
+        // سپس تغییر شما
+    };
 }
 ```
 
 </div>
 
-برای استفاده از متد `SendRolesAsync` باید سرویس `IdsService` در DI ثبت شود:
+### وقتی مرورگر برنامه را روی Origin دیگری می‌بیند
+
+اگر جلوی برنامه یک Proxy است که هدر `Host` را بازنویسی می‌کند (مثلاً Proxy توسعهٔ Vite)، Handler آدرس `redirect_uri` را بر اساس آنچه Kestrel می‌بیند می‌سازد — نه آنچه مرورگر می‌بیند. بیرساین همان آدرس را محترم می‌شمارد و کاربر جایی می‌رسد که برنامه‌ای در آن سرو نمی‌شود.
 
 <div dir="ltr">
 
 ```csharp
-if (BirSignSettings.IsUseBirSign(builder.Configuration))
+var inner = options.Events.OnRedirectToIdentityProvider;
+options.Events.OnRedirectToIdentityProvider = async context =>
 {
-    builder.Services.AddScoped(sp =>
-    {
-        var config = builder.Configuration.GetSection("BirSign");
-        var authorityUri = config["Authority"] 
-            ?? throw new InvalidOperationException("BirSign:Authority is not configured.");
-        var birSignApiUri = config["ApiUri"] 
-            ?? throw new InvalidOperationException("BirSign:ApiUri is not configured.");
-        var clientId = config["ClientId"] 
-            ?? throw new InvalidOperationException("BirSign:ClientId is not configured.");
-        var clientSecret = config["ClientSecret"] 
-            ?? throw new InvalidOperationException("BirSign:ClientSecret is not configured.");
+    await inner(context);
+    context.ProtocolMessage.RedirectUri = ToPublicUri(context.ProtocolMessage.RedirectUri, publicOrigin);
+};
+```
 
-        return new IdsService(authorityUri, birSignApiUri, clientId, clientSecret);
-    });
+</div>
+
+در محیط عملیاتی، به‌جای این کار **هدرهای Forwarded را درست پیکربندی کنید** (`UseForwardedHeaders` با `KnownProxies`/`KnownNetworks`). این بازنویسی دستی فقط برای محیط توسعه توجیه دارد.
+
+> **دام مرتبط:** کوکی‌های `correlation` و `nonce` مقدار `SecurePolicy = SameAsRequest` دارند. اگر Kestrel درخواست را روی HTTPS ببیند ولی مرورگر روی HTTP باشد، این کوکی‌ها `Secure` نوشته می‌شوند و هرگز برنگردانده می‌شوند؛ ورود در Callback با `Correlation failed` شکست می‌خورد — که شبیه یک Client بدپیکربندی به‌نظر می‌رسد، نه کوکی حذف‌شده. در آن شرایط `SecurePolicy` و `SameSite` را با هم پایین بیاورید (`SameSite = None` فقط روی کوکی `Secure` پذیرفته می‌شود).
+
+> **دام دیگر:** `localhost` و `127.0.0.1` از نظر مرورگر **دو Origin متفاوت‌اند**، هرچند به یک سوکت می‌رسند. اگر یکی را در تنظیمات و دیگری را در مرورگر باز کنید، همین خطای `Correlation failed` را می‌گیرید.
+
+## ۴. خروج Back-Channel اختصاصی
+
+سازوکار پیش‌فرض بسته (`IMemoryCache` با کلید `RevokedUser_{sub}`) در دو حالت کافی نیست:
+
+* **بیش از یک Instance** — حافظه درون‌فرآیندی است و با Restart پاک می‌شود؛
+* **برنامه کوکی خودش را صادر می‌کند** — کلید `sub` است و کوکی شما احتمالاً آن را حمل نمی‌کند.
+
+در ASP.NET Core Identity راه‌حل تمیزتری هست: `UpdateSecurityStampAsync`. تغییر Security Stamp باعث می‌شود `SecurityStampValidator` — که `AddIdentity` خودش نصب می‌کند — نشست را در بررسی بعدی باطل کند. بدون حالت جدید، و در همهٔ Instanceها.
+
+<div dir="ltr">
+
+```csharp
+[HttpPost("back-channel-logout")]
+[AllowAnonymous]
+public async Task<IActionResult> BackChannelLogoutAsync()
+{
+    var form = await Request.ReadFormAsync();
+    var logoutToken = form["logout_token"].ToString();
+    if (string.IsNullOrEmpty(logoutToken)) { return BadRequest(); }
+
+    var subject = await ValidateLogoutTokenAsync(logoutToken);   // زیر را بخوانید
+    if (subject is null) { return BadRequest(); }
+
+    var user = await _userManager.FindByLoginAsync(BirSignConstants.AuthenticationType, subject);
+    if (user is not null) { await _userManager.UpdateSecurityStampAsync(user); }
+
+    return Ok();
 }
 ```
 
 </div>
+
+اعتبارسنجی توکن خروج باید سه چیز را بررسی کند:
+
+1. **امضا و صادرکننده** — با کلیدهای Discovery؛
+2. **نبودِ `nonce`** — استاندارد آن را در توکن خروج ممنوع کرده است؛
+3. **بودنِ Claim نوع `events`** با کلید `http://schemas.openid.net/event/backchannel-logout` — همین است که یک توکن خروج را از یک `id_token` بازپخش‌شده تشخیص می‌دهد.
+
+> **بیرساین دو اعلان می‌فرستد و اولی Claim نوع `events` ندارد.** بنابراین در لاگ یک `400` و بلافاصله یک `200` می‌بینید، در هر خروج. این ایراد نیست. **این بررسی را برای ساکت کردن لاگ حذف نکنید** — نشست به‌هرحال بسته می‌شود، و همین اعتبارسنجی تنها چیزی است که میان این Endpoint و هرکسی که می‌تواند یک توکن به آن بفرستد ایستاده است.
+
+> اگر ابطال فوری برایتان مهم است، `SecurityStampValidatorOptions.ValidationInterval` را کوتاه کنید؛ پیش‌فرض ۳۰ دقیقه است.
+
+## ۵. Webhookها
+
+پارامترهای `webhookUrl` و `webhookHandler` تغییرات چارت سازمانی را دریافت می‌کنند. صفحهٔ جداگانه: [[Webhooks]].
+
+## ۶. ارسال به بیرساین
+
+ثبت `IdsService` و ارسال نقش‌ها، Claimها و کاربران: [[Management APIs]].
 
 </div>
