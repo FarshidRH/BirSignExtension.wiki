@@ -170,10 +170,12 @@ var result = await _idsService.SendRolesAsync(new RoleRequest { Roles = roles, C
 | `Description` | توضیح برای مدیر بیرساین |
 | `ValueType` | `Boolean` · `FreeText` · `PredefinedList` |
 | `PredefinedValues` | فهرست مقادیر مجاز، وقتی `ValueType = PredefinedList` |
-| `DependentRoles` | Claim فقط برای دارندگان این نقش‌ها معنا دارد |
-| `DependentClaims` | Claim به وجود Claimهای دیگری وابسته است |
+| `DependentRoles` | نقش‌هایی که کاربر یا جایگاه **باید داشته باشد** تا این Claim برایش معنا پیدا کند |
+| `DependentClaims` | Claimهایی که **باید از قبل وجود داشته باشند** تا این Claim معنا پیدا کند |
 
 </div>
+
+> ⚠️ **جهت این دو فیلد را برعکس نخوانید.** هر دو *پیش‌نیاز* را توصیف می‌کنند، نه نتیجه را: «برای داشتن این Claim چه چیزی لازم است»، و نه «این Claim چه چیزی به کاربر می‌دهد». متن راهنمای خود کنسول بیرساین همین را می‌گوید — `Roles required for user/position to have this claim`. خواندن برعکس آن (یعنی «این Claim این نقش‌ها را به کاربر می‌دهد») این تصور را می‌سازد که با یک Claim می‌توان نقش تخصیص داد، که نه درست است و نه در بیرساین چنین کاری می‌کند.
 
 `PredefinedList` رابط کاربری بهتری به مدیر بیرساین می‌دهد، اما هر بار که فهرست مقادیر تغییر کند باید دوباره ارسال شود. اگر مقادیر پویا هستند (مثلاً شناسهٔ سازمان‌هایی که کاربران در نرم‌افزار شما می‌سازند)، `FreeText` انتخاب درست است.
 
@@ -243,15 +245,15 @@ var result = await _idsService.SendUsersAsync(new UserRequest
 
 <div dir="ltr">
 
-| متد | برمی‌گرداند |
-| --- | --- |
-| `GetDepartmentTreeAsync()` | درخت واحدهای سازمانی |
-| `GetDepartmentTreeWithDetailsAsync()` | همان، با جزئیات بیشتر |
-| `GetPositionsByDepartmentAsync()` | جایگاه‌ها به تفکیک واحد |
-| `GetUserPositionsByDepartmentAsync()` | انتساب کاربران به جایگاه‌ها |
-| `GetActiveAssignmentsByDepartmentAsync()` | فقط انتساب‌های فعال |
-| `GetUsersFromParentToLeafAsync()` | کاربران از واحد والد تا برگ |
-| `GetActiveUsersFromParentToLeafAsync()` | همان، فقط فعال‌ها |
+| متد | برمی‌گرداند | نوع داده |
+| --- | --- | --- |
+| `GetDepartmentTreeAsync()` | درخت واحدهای سازمانی | `DepartmentApiDto` |
+| `GetDepartmentTreeWithDetailsAsync()` | همان، با جزئیات بیشتر | `DepartmentTreeApiDto` |
+| `GetPositionsByDepartmentAsync()` | جایگاه‌ها به تفکیک واحد | `List<PositionApiDto>` |
+| `GetUserPositionsByDepartmentAsync()` | انتساب کاربران به جایگاه‌ها | `List<UserPositionApiDto>` |
+| `GetActiveAssignmentsByDepartmentAsync()` | فقط انتساب‌های فعال | `List<UserPositionApiDto>` |
+| `GetUsersFromParentToLeafAsync()` | کاربران از واحد والد تا برگ | `List<UserPositionApiDto>` |
+| `GetActiveUsersFromParentToLeafAsync()` | همان، فقط فعال‌ها | `List<UserPositionApiDto>` |
 
 </div>
 
