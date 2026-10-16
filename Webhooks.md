@@ -1,10 +1,18 @@
-<div dir="rtl">
+﻿<div dir="rtl">
 
 # Webhookها — دریافت تغییرات چارت سازمانی
 
 اگر نرم‌افزار شما نسخه‌ای از چارت سازمانی (واحدها، جایگاه‌ها، انتساب کاربران) نگه می‌دارد، Webhook راه به‌روز نگه داشتن آن است. بیرساین هر تغییر را به‌صورت یک رویداد `POST` به آدرسی که اعلام کرده‌اید می‌فرستد.
 
 جایگزین آن، خواندن دوره‌ای APIهای چارت است — [[Management APIs]] — که ساده‌تر است اما تأخیر دارد و بار بیشتری تولید می‌کند.
+
+## قرارداد جدید وب‌هوک بدون امضا
+
+از کامیت `13b7b1c0` ارسال‌کنندهٔ Durable Webhook دیگر هدرهای `X-BirSign-Signature` و `X-BirSign-Timestamp` نمی‌فرستد. هدر `X-BirSign-Event-Id` و شناسهٔ `EventId` در JSON باقی مانده‌اند.
+
+نسخهٔ به‌روزشدهٔ هر دو Extension بدون Secret اختصاصی وب‌هوک کار می‌کند. تنظیمات قدیمی `BirSign:WebhookSigningSecret` و `BirSign.WebhookSigningSecret` نادیده گرفته می‌شوند. **گیرندهٔ قدیمی با Secret فعال ممکن است درخواست بدون امضا را با 401 رد کند.** ابتدا گیرنده را به‌روز کنید؛ در دورهٔ گذار می‌توانید فقط Secret وب‌هوک را در گیرندهٔ قدیمی حذف کنید.
+
+`BirSign:ClientSecret` مربوط به ورود OIDC و فراخوانی APIهاست؛ **آن را حذف نکنید.** این تغییر هنوز به‌صورت نسخهٔ جدید NuGet منتشر نشده است.
 
 ## فعال‌سازی
 
@@ -24,14 +32,16 @@ builder.Services.AddBirSignAuthentication(
         switch (webhookEvent)
         {
             case DepartmentCreatedEvent e:
-                db.Departments.Add(new Department
+                var dept = await db.Departments.FindAsync(e.Department.Id);
+                if (dept == null)
                 {
-                    Id = e.Department.Id,
-                    Title = e.Department.Title ?? "Unnamed Department",
-                    ParentDepartmentId = e.Department.ParentDepartmentId,
-                    FullName = e.Department.FullName,
-                    Level = e.Department.Level
-                });
+                    dept = new Department { Id = e.Department.Id };
+                    db.Departments.Add(dept);
+                }
+                dept.Title = e.Department.Title ?? "Unnamed Department";
+                dept.ParentDepartmentId = e.Department.ParentDepartmentId;
+                dept.FullName = e.Department.FullName;
+                dept.Level = e.Department.Level;
                 await db.SaveChangesAsync();
                 break;
 
@@ -95,60 +105,46 @@ app.UseBirSignAuthentication(
 
 > **`UserPositionCreatedEvent` ممکن است کاربری را معرفی کند که هنوز در پایگاه دادهٔ شما نیست** — کسی که هرگز وارد نرم‌افزار شما نشده. اگر می‌خواهید انتساب را ذخیره کنید، باید کاربر را همان‌جا بسازید. `UserPositionApiDto` مشخصات لازم (`UserName`، `UserEmail`، `UserFirstName`، …) را همراه دارد.
 
-## ⚠️ امنیت — این را حتماً بخوانید
+## ⚠️ امنیت و محدودسازی دسترسی
 
-**Middleware داخل بسته هیچ احراز هویت یا اعتبارسنجی امضایی روی درخواست انجام نمی‌دهد.** هر `POST` با بدنهٔ JSON معتبر به این آدرس، Handler شما را اجرا می‌کند.
+**Middleware درخواست‌های Webhook را با HMAC یا Secret احراز اصالت نمی‌کند.** هر کلاینتی که به مسیر دسترسی شبکه‌ای داشته باشد، می‌تواند رویدادی با JSON معتبر به Handler بفرستد. این موضوع مستقل از امنیت ورود کاربران با OIDC است.
 
-اگر Handler شما در پایگاه داده می‌نویسد — که تقریباً همیشه همین است — این یعنی هرکسی که بتواند به این آدرس درخواست بزند، می‌تواند چارت سازمانی شما را تغییر دهد، یا با `UserPositionCreated` کاربر بسازد.
-
-پیش از فعال کردن Webhook در محیط عملیاتی، **دست‌کم یکی** از این‌ها را برقرار کنید:
-
-* **محدودسازی شبکه** — مسیر Webhook فقط از IP سرور بیرساین قابل دسترسی باشد. ساده‌ترین و مؤثرترین گزینه، و در سطح Reverse Proxy اعمال می‌شود؛
-* **یک هدر مشترک محرمانه** که در Handler بررسی کنید و در صورت نبودنش کاری نکنید؛
-* **قرار دادن Endpoint روی یک شبکهٔ داخلی** که از اینترنت قابل دسترس نیست.
-
-محدودسازی در nginx، وقتی نرم‌افزار روی یک Origin عمومی سرو می‌شود:
+Endpoint را در Nginx، IIS یا فایروال به IP واقعی سرورهای BirSign محدود کنید. داخل شبکه بودن به‌تنهایی کنترل دسترسی کافی نیست؛ `[Authorize]` نیز Middlewareای را که قبل از Authentication اجرا می‌شود محافظت نمی‌کند.
 
 <div dir="ltr">
 
 ```nginx
 location = /api/birsign/webhook {
-    allow 10.20.30.40;      # فقط سرور بیرساین
-    deny  all;
-
-    proxy_pass         http://127.0.0.1:5000;
-    proxy_set_header   Host $host;
-    proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+    allow 10.20.30.40; # replace with actual BirSign IP
+    deny all;
+    proxy_pass http://127.0.0.1:5000;
+    proxy_set_header Host $host;
 }
 ```
 
 </div>
 
-معادل آن در IIS، با ماژول **IP and Domain Restrictions** روی همان مسیر اعمال می‌شود.
+در IIS از IP and Domain Restrictions روی همین مسیر استفاده کنید. هدر Secret سفارشی را بدون پشتیبانی متناظر ارسال‌کننده اجباری نکنید، چون همهٔ تحویل‌ها رد خواهند شد.
 
-> اگر Handler شما فقط می‌خواند و چیزی نمی‌نویسد، این ریسک تقریباً صفر است. اما نمونهٔ رسمی و تقریباً هر پیاده‌سازی واقعی، در پایگاه داده **می‌نویسد** — و `UserPositionCreatedEvent` رکورد کاربر می‌سازد، در حالی که مقدار `Id`، `UserName` و `EmailConfirmed` را خودِ درخواست تعیین می‌کند. یعنی یک `POST` بدون احراز هویت، یک سطر در جدول کاربران شما.
+## تحویل مجدد و Idempotency
 
-همچنین توجه کنید که Middleware **پیش از** `UseAuthentication` و `UseAuthorization` در خط لوله قرار می‌گیرد (از طریق `IStartupFilter`)، پس گذاشتن `[Authorize]` روی چیزی آن را محافظت نمی‌کند.
+Durable Queue از الگوی **at-least-once** استفاده می‌کند. پس از Timeout یا پاسخ ناموفق ممکن است همان رویداد چند بار ارسال شود. `EventId` در تلاش‌های مجدد ثابت می‌ماند و هدر `X-BirSign-Event-Id` هم آن را مشخص می‌کند. در محیط عملیاتی، ثبت EventId پردازش‌شده با ایندکس یکتا را در **همان تراکنش** اعمال تغییرات کسب‌وکار انجام دهید.
+
+نمونهٔ MVC Core در ایجاد Department/Position/UserPosition از Upsert استفاده می‌کند تا Retry ساده خطای Duplicate Key ندهد؛ ولی Upsert جایگزین Inbox تراکنشی EventId نیست.
 
 ## پاسخ‌ها و رفتار در خطا
-
-<div dir="ltr">
 
 | وضعیت | پاسخ |
 | --- | --- |
 | پردازش موفق | `200 Success` |
-| استثنا در Handler شما | `500` با متن استثنا |
-| بدنهٔ `null` | `200 Success` — Handler صدا زده نمی‌شود |
-| JSON خراب یا بدنهٔ خالی | `500` — `JsonException` پیش از رسیدن به Handler |
-| `eventType` ناشناخته | `500` — همان `JsonException` |
+| استثنا در Handler | `500` بدون افشای جزئیات |
+| JSON نامعتبر یا خالی | `400` |
+| `eventType` ناشناخته | `400` |
+| اندازهٔ بیش از حد | `413` |
+| درخواست بدون امضا به گیرندهٔ جدید | پذیرفته می‌شود؛ HMAC بررسی نمی‌شود |
+| ارسال‌کنندهٔ جدید به گیرندهٔ قدیمی دارای Secret | امکان `401` |
 
-</div>
-
-دو نکتهٔ عملی:
-
-* **متن استثنا در بدنهٔ پاسخ برمی‌گردد.** اگر پیام‌های استثنای شما جزئیات داخلی دارند، آن‌ها را خودتان بگیرید و پیام عمومی برگردانید؛
-* **یک `eventType` ناشناخته خطاست، نه بی‌اعتنایی.** `WebhookEvent` با `[JsonPolymorphic]` تعریف شده و `System.Text.Json` برای شناسه‌ای که در فهرست `[JsonDerivedType]` نیست `JsonException` پرتاب می‌کند — پیام دقیقش `Read unrecognized type discriminator id '...'` است. نتیجه: اگر بیرساین رویداد تازه‌ای اضافه کند، نرم‌افزار شما تا زمانی که بسته را ارتقا ندهید به آن رویداد `500` می‌دهد و بیرساین احتمالاً بارها تکرار می‌کند. هنگام ارتقای بیرساین، نسخهٔ بسته را هم بررسی کنید؛
-* **Handler خود را Idempotent بنویسید.** اگر پاسخ `500` بدهید یا شبکه قطع شود، ممکن است همان رویداد دوباره فرستاده شود. `Add` بدون بررسی وجود، در تلاش دوم با خطای کلید تکراری شکست می‌خورد. الگوی «اگر هست به‌روزرسانی کن، وگرنه بساز» را به کار ببرید — همان کاری که نمونهٔ `UserPositionUpdatedEvent` در پروژهٔ Sample انجام می‌دهد.
+فرستندهٔ Durable Webhook بعضی خطاهای `4xx` از جمله `401` را دائمی تلقی می‌کند و رویداد را به Dead Letter می‌برد؛ خطاهای موقت مثل `500` و `503` با Backoff مجدداً امتحان می‌شوند. پس از رفع علت، از داشبورد BirSign برای **Replay** استفاده کنید.
 
 ## آزمودن بدون بیرساین
 

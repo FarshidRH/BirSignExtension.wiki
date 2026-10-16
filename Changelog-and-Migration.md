@@ -1,8 +1,20 @@
-<div dir="rtl">
+﻿<div dir="rtl">
 
 # تغییرات نسخه‌ها و راهنمای مهاجرت
 
 هر سه بسته (`NetCoreExtension`، `NetFrameworkExtension`، `SharedKernel`) یک شمارهٔ نسخهٔ مشترک دارند و با هم منتشر می‌شوند. همیشه هر سه را با هم ارتقا دهید.
+
+## در حال توسعه — مهاجرت Webhook بدون امضا (منتشرنشده)
+
+در ارسال‌کنندهٔ BirSign از کامیت `13b7b1c0`، هدرهای HMAC حذف شدند اما `X-BirSign-Event-Id`، Payload و مکانیزم‌های Durable Queue / Retry / Dead Letter / Replay باقی‌اند.
+
+گیرنده‌های به‌روزشدهٔ ASP.NET Core و .NET Framework دیگر امضا را بررسی نمی‌کنند. APIهای `AddBirSignAuthentication` و `UseBirSignAuthentication` تغییری نکرده‌اند؛ سازنده‌های Middleware با پارامتر اختیاری قدیمی و کلاس عمومی `WebhookSignature` صرفاً برای جلوگیری از شکست کامپایل/باینری باقی مانده‌اند.
+
+**Breaking Change رفتاری:** نسخهٔ قدیمی گیرنده با `WebhookSigningSecret` فعال، Webhook بدون امضای فرستندهٔ جدید را با `401` رد می‌کند. پیش از فعال‌سازی فرستنده، گیرنده را به‌روزرسانی کنید یا موقتاً Secret اختصاصی وب‌هوک را در گیرندهٔ قدیمی حذف کنید. دسترسی شبکه‌ای Endpoint را محدود کنید.
+
+کلید `BirSign:ClientSecret` مربوط به OIDC/Client Credentials است و تغییری نکرده. هنوز نسخهٔ NuGet جدید منتشر نشده است.
+
+---
 
 ## ۶.۰.۱ — اعلام وابستگی‌های بستهٔ ‪.‬NET Framework
 
