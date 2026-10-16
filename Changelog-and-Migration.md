@@ -4,15 +4,15 @@
 
 هر سه بسته (`NetCoreExtension`، `NetFrameworkExtension`، `SharedKernel`) یک شمارهٔ نسخهٔ مشترک دارند و با هم منتشر می‌شوند. همیشه هر سه را با هم ارتقا دهید.
 
-## در حال توسعه — مهاجرت Webhook بدون امضا (منتشرنشده)
+## در حال توسعه — تثبیت Durable Webhook و حذف قابلیت آزمایشی HMAC
 
-در ارسال‌کنندهٔ BirSign از کامیت `13b7b1c0`، هدرهای HMAC حذف شدند اما `X-BirSign-Event-Id`، Payload و مکانیزم‌های Durable Queue / Retry / Dead Letter / Replay باقی‌اند.
+در شاخهٔ توسعه، امضای HMAC و SigningSecret به‌صورت آزمایشی اضافه شده بودند؛ **پیش از انتشار رسمی حذف شدند**. گیرنده‌های ASP.NET Core و .NET Framework و سازنده‌های Middleware اکنون به API اصلی قبل از آزمایش بازگشته‌اند. `WebhookSignature` نیز حذف شده است.
 
-گیرنده‌های به‌روزشدهٔ ASP.NET Core و .NET Framework دیگر امضا را بررسی نمی‌کنند. APIهای `AddBirSignAuthentication` و `UseBirSignAuthentication` تغییری نکرده‌اند؛ سازنده‌های Middleware با پارامتر اختیاری قدیمی و کلاس عمومی `WebhookSignature` صرفاً برای جلوگیری از شکست کامپایل/باینری باقی مانده‌اند.
+**Breaking Change برای اتصال‌های رسمی موجود: ندارد.** هیچ گیرندهٔ نسخهٔ آزمایشی منتشر یا نصب نشده است؛ مصرف‌کنندگان رسمی به تغییر کد، Secret یا تنظیمات احراز هویت نیاز ندارند.
 
-**Breaking Change رفتاری:** نسخهٔ قدیمی گیرنده با `WebhookSigningSecret` فعال، Webhook بدون امضای فرستندهٔ جدید را با `401` رد می‌کند. پیش از فعال‌سازی فرستنده، گیرنده را به‌روزرسانی کنید یا موقتاً Secret اختصاصی وب‌هوک را در گیرندهٔ قدیمی حذف کنید. دسترسی شبکه‌ای Endpoint را محدود کنید.
+Durable Queue، Retry، Dead Letter، Replay و شناسهٔ `EventId` حفظ شده‌اند. دریافت‌کننده باید پردازش تکراری رویداد را مدیریت کند و دسترسی Endpoint را در سطح شبکه محدود نگه دارد. `BirSign:ClientSecret` برای OIDC و API مدیریت بدون تغییر باقی می‌ماند.
 
-کلید `BirSign:ClientSecret` مربوط به OIDC/Client Credentials است و تغییری نکرده. هنوز نسخهٔ NuGet جدید منتشر نشده است.
+این بخش مربوط به کد در حال توسعه است و اعلام انتشار نسخهٔ NuGet جدید نیست.
 
 ---
 

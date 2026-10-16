@@ -84,7 +84,6 @@
 
 | نشانه | علت واقعی | راه‌حل |
 | --- | --- | --- |
-| Webhook بعد از تغییر ارسال‌کننده پاسخ `401` می‌دهد | نسخهٔ قبلی گیرنده هنوز با Secret قدیمی HMAC را اجباری کرده است | گیرنده را ارتقا دهید یا موقتاً فقط تنظیم Secret وب‌هوک را از نسخهٔ قدیمی حذف کنید؛ `BirSign:ClientSecret` را حذف نکنید |
 | خطای دائمی `4xx` دوباره ارسال نمی‌شود | رویداد در Durable Queue به Dead Letter منتقل شده | پس از رفع علت، از داشبورد Webhook Deliveries گزینهٔ Replay را بزنید |
 | Endpoint وجود ندارد (`404`) | Middleware فقط وقتی نصب می‌شود که `webhookHandler` غیر `null` باشد | Handler را پاس دهید |
 | `Cannot resolve scoped service from root provider` | `serviceProvider` رویداد، Root Provider است | داخل Handler `CreateScope()` بسازید |
