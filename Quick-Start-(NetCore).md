@@ -216,3 +216,5 @@ IReadOnlyList<BirSignRole> roles = identity.GetBirSignRoles();
 </div>
 
 </div>
+
+- [OrganizationType در چارت و وب‌هوک، نسخه 6.0.3](Organization-Type-Chart-Contract)
