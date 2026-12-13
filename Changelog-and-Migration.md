@@ -1,4 +1,4 @@
-﻿<div dir="rtl">
+<div dir="rtl">
 
 # تغییرات نسخه‌ها و راهنمای مهاجرت
 
@@ -218,3 +218,7 @@ IReadOnlyList<BirSignRole> roles = identity.GetBirSignRoles();
 - [ ] با مدیر بیرساین هماهنگ کنید که تخصیص نقش از این پس فقط در بیرساین انجام می‌شود
 
 </div>
+
+## 6.1.0 — مدیریت افزایشی نقش‌ها (در حال آماده‌سازی انتشار)
+
+دو متد AddRolesAsync و GetSoftwareRolesAsync بدون تغییر امضای APIهای قبلی اضافه شدند. هر دو پلتفرم از SharedKernel استفاده می‌کنند. برای سرورهای قدیمی که Endpoint جدید را ندارند، از fallback خودکار به SendRolesAsync اجتناب کنید. جزئیات: [[Management APIs]].
