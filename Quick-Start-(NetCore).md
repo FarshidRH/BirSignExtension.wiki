@@ -16,7 +16,7 @@ dotnet add package MapIdeaHub.BirSign.NetCoreExtension
 
 </div>
 
-پشتیبانی از `net8.0`، `net9.0` و `net10.0`. بستهٔ `SharedKernel` (شامل DTOها و `IdsService`) به‌صورت خودکار نصب می‌شود.
+پشتیبانی از `net8.0`، `net9.0`، `net10.0` و `net11.0` (از 6.1.0). بستهٔ `SharedKernel` (شامل DTOها و `IdsService`) به‌صورت خودکار نصب می‌شود.
 
 ## ۲. تنظیمات در appsettings.json
 

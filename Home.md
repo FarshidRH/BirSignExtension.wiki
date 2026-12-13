@@ -12,7 +12,7 @@
 
 | Package | Platform | Target |
 | --- | --- | --- |
-| `MapIdeaHub.BirSign.NetCoreExtension` | ASP.NET Core | `net8.0` · `net9.0` · `net10.0` |
+| `MapIdeaHub.BirSign.NetCoreExtension` | ASP.NET Core | `net8.0` · `net9.0` · `net10.0` · `net11.0` (6.1.0) |
 | `MapIdeaHub.BirSign.NetFrameworkExtension` | ASP.NET MVC (OWIN) | `net48` |
 | `MapIdeaHub.BirSign.SharedKernel` | مشترک — DTOها و `IdsService` | `netstandard2.0` |
 

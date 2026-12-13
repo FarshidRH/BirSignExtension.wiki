@@ -222,3 +222,7 @@ IReadOnlyList<BirSignRole> roles = identity.GetBirSignRoles();
 ## 6.1.0 — مدیریت افزایشی نقش‌ها (در حال آماده‌سازی انتشار)
 
 دو متد AddRolesAsync و GetSoftwareRolesAsync بدون تغییر امضای APIهای قبلی اضافه شدند. هر دو پلتفرم از SharedKernel استفاده می‌کنند. برای سرورهای قدیمی که Endpoint جدید را ندارند، از fallback خودکار به SendRolesAsync اجتناب کنید. جزئیات: [[Management APIs]].
+
+## پشتیبانی از .NET 11 و به‌روزرسانی امنیتی (6.1.0)
+
+پکیج NetCoreExtension برای net8.0، net9.0، net10.0 و net11.0 خروجی اختصاصی دارد. .NET Framework 4.8 و SharedKernel مبتنی بر netstandard2.0 بدون تغییر Target Framework باقی مانده‌اند. برای ساخت تمام Targetها از SDK 11 استفاده کنید؛ برای اجرای تست‌ها Runtimeهای 10 و 11 لازم‌اند. نسخه 6.1.0 وابستگی‌های System.Text.Json، Microsoft.Bcl.Cryptography و System.Security.Cryptography.Pkcs را به نسخه‌های اصلاح‌شده ارتقا می‌دهد. Runtime میزبان برنامه را نیز با آخرین وصله امنیتی به‌روز نگه دارید؛ ارتقای NuGet جایگزین ارتقای Runtime نیست.

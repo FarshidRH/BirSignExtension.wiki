@@ -235,7 +235,7 @@ var totalPages = (int)Math.Ceiling(result.Data.TotalCount / 25.0);
 
 نمونه‌های MVC هر دو فریم‌ورک در `samples` و راهنمای کامل در [Management APIs](https://github.com/FarshidRH/BirSignExtension/wiki/Management-APIs) قرار دارند.
 
-تست قرارداد HTTP: `dotnet run --project tests/RoleCatalogueProtocolTests/RoleCatalogueProtocolTests.csproj` (با HttpMessageHandler شبیه‌سازی‌شده، بدون تغییر داده‌های Production).
+تست قرارداد HTTP: `dotnet run --project tests/RoleCatalogueProtocolTests/RoleCatalogueProtocolTests.csproj -f net11.0` (با HttpMessageHandler شبیه‌سازی‌شده، بدون تغییر داده‌های Production).
 
 ## `SendUsersAsync` — ساخت کاربر در بیرساین
 
